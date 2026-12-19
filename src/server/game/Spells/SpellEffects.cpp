@@ -32,6 +32,7 @@
 #include "GridNotifiers.h"
 #include "Group.h"
 #include "InstanceScript.h"
+#include "IsleGunship.h"
 #include "Language.h"
 #include "Log.h"
 #include "MapMgr.h"
@@ -971,6 +972,10 @@ void Spell::EffectTriggerMissileSpell(SpellEffIndex effIndex)
 
         if (spellInfo->GetExplicitTargetMask() & TARGET_FLAG_DEST_LOCATION)
             targets.SetDst(m_targets);
+
+        if (IsleGunship::IsImpactId(triggered_spell_id) && m_targets.HasTraj() && m_targets.HasSrc() &&
+            IsleGunship::IsLaunch(m_spellInfo->Id, m_caster))
+            targets.SetSrc(*m_targets.GetSrcPos());
 
         if (Unit* unit = m_caster->ToUnit())
             targets.SetUnitTarget(unit);
