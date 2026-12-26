@@ -1,8 +1,10 @@
-# This starter workflow is for a CMake project running on multiple platforms. There is a different starter workflow if you just want a single platform.
-# See: https://github.com/actions/starter-workflows/blob/main/ci/cmake-single-platform.yml
-name: ubuntu-build
+name: DragonCore paired build
+
+permissions:
+  contents: read
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "Playerbot", "test-staging" ]
   pull_request:
@@ -31,7 +33,9 @@ jobs:
 
     steps:
       - name: Checkout AzerothCore
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set reusable strings
         id: strings
@@ -40,12 +44,18 @@ jobs:
           echo "build-output-dir=${{ github.workspace }}/build" >> "$GITHUB_OUTPUT"
 
       - name: Checkout Playerbot Module
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
-          repository: mod-playerbots/mod-playerbots
+          persist-credentials: false
+          repository: abcdefine365/mod-playerbots
           # Map AC branch → PB branch
-          ref: ${{ github.ref_name == 'Playerbot' && 'master' || 'test-staging' }}
+          ref: ${{ (github.base_ref || github.ref_name) == 'Playerbot' && 'master' || 'test-staging' }}
           path: modules/mod-playerbots
+
+      - name: Record paired revisions
+        run: |
+          echo "Core $(git rev-parse HEAD)"
+          echo "Module $(git -C modules/mod-playerbots rev-parse HEAD)"
 
       - name: Install Requirements
         run: |
@@ -62,5 +72,10 @@ jobs:
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -S ${{ github.workspace }}
 
-      - name: Build
-        run: cmake --build ${{ steps.strings.outputs.build-output-dir }} --config ${{ matrix.build_type }}
+      - name: Build worldserver with mod-playerbots
+        run: |
+          set -eu
+          jobs=$(nproc)
+          test "$jobs" -gt 0
+          grep -q 'modules/mod-playerbots/' build/compile_commands.json
+          cmake --build build --config ${{ matrix.build_type }} --target worldserver --parallel "$jobs"
