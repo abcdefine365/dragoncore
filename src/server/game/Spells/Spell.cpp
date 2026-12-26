@@ -30,6 +30,7 @@
 #include "GridNotifiers.h"
 #include "Group.h"
 #include "InstanceScript.h"
+#include "IsleGunship.h"
 #include "Log.h"
 #include "LootMgr.h"
 #include "ObjectAccessor.h"
@@ -845,12 +846,15 @@ void Spell::InitExplicitTargets(SpellCastTargets const& targets)
     else
         m_targets.RemoveDst();
 
-    if (neededTargets & TARGET_FLAG_SOURCE_LOCATION)
+    // Keep the gun's world position at launch. A transport-relative origin moves before the shell lands.
+    if (m_targets.HasTraj() && IsleGunship::IsLaunch(m_spellInfo->Id, m_caster))
+        m_targets.SetSrc(m_caster->GetPosition());
+    else if (neededTargets & TARGET_FLAG_SOURCE_LOCATION)
     {
         if (!targets.HasSrc())
             m_targets.SetSrc(*m_caster);
     }
-    else
+    else if (!IsleGunship::IsImpact(m_spellInfo->Id, m_caster, IsTriggered(), m_targets.HasSrc()))
         m_targets.RemoveSrc();
 }
 
@@ -6228,7 +6232,16 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* param1, uint32* param2)
 
             // An owned GameObject is measured from its owner's height, as for a unit target
             bool inLineOfSight = false;
-            if (std::optional<float> collisionHeight = GetLOSCollisionHeight())
+            if (IsleGunship::IsImpact(m_spellInfo->Id, m_caster, IsTriggered(), m_targets.HasSrc()))
+            {
+                // Use the same origin as the range check, even when the ship has already passed the target.
+                Position const& src = *m_targets.GetSrcPos();
+                float const height = m_caster->GetCollisionHeight();
+                inLineOfSight = m_caster->GetMap()->isInLineOfSight(src.GetPositionX(), src.GetPositionY(),
+                    src.GetPositionZ() + height, x, y, z + height, m_caster->GetPhaseMask(),
+                    LineOfSightChecks(losChecks), VMAP::ModelIgnoreFlags::M2);
+            }
+            else if (std::optional<float> collisionHeight = GetLOSCollisionHeight())
                 inLineOfSight = m_caster->GetMap()->isInLineOfSight(m_caster->GetPositionX(), m_caster->GetPositionY(),
                     m_caster->GetPositionZ() + *collisionHeight, x, y, z + *collisionHeight, m_caster->GetPhaseMask(),
                     LineOfSightChecks(losChecks), VMAP::ModelIgnoreFlags::M2);
@@ -7568,6 +7581,10 @@ SpellCastResult Spell::CheckRange(bool strict)
 
     if (m_targets.HasDst() && !m_targets.HasTraj())
     {
+        // The shell already travelled along its trajectory. Check the original horizontal range at impact.
+        if (IsleGunship::IsImpact(m_spellInfo->Id, m_caster, IsTriggered(), m_targets.HasSrc()))
+            return IsleGunship::CheckRange(m_targets.GetSrcPos()->GetExactDist2d(m_targets.GetDstPos()), min_range, max_range);
+
         if (!m_caster->IsWithinDist3d(m_targets.GetDstPos(), max_range + m_caster->GetLeewayBonusRadius()))
             return SPELL_FAILED_OUT_OF_RANGE;
         if (min_range && m_caster->IsWithinDist3d(m_targets.GetDstPos(), min_range))
