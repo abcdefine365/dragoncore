@@ -2,6 +2,12 @@
 
 AzerothCore is a C++ MMORPG server emulator for World of Warcraft 3.3.5a (WotLK), built with CMake, backed by MySQL.
 
+## DragonCore branches
+
+Use the DragonCore `dragon-dev` core and module together. Releases pair `Playerbot` with module `master`.
+Fetch only the official `Playerbot` core and `master` module. Never push or open pull requests upstream.
+Keep the legacy development branches frozen and publish only tested pairs to the project origins.
+
 ## Agent rules
 
 - **Do not configure or build unless explicitly asked.** Builds are slow and rarely needed for code changes.

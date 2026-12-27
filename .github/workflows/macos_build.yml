@@ -3,11 +3,11 @@ on:
   push:
     branches:
       - "Playerbot"
-      - "test-staging"
+      - "dragon-dev"
   pull_request:
     branches:
       - "Playerbot"
-      - "test-staging"
+      - "dragon-dev"
 
 concurrency:
   # One concurrency group per workflow + ref (matches the other build workflows).
@@ -35,8 +35,8 @@ jobs:
       - name: Checkout Playerbot Module
         uses: actions/checkout@v7
         with:
-          repository: mod-playerbots/mod-playerbots
-          ref: ${{ github.ref_name == 'Playerbot' && 'master' || 'test-staging' }}
+          repository: abcdefine365/mod-playerbots
+          ref: ${{ (github.base_ref || github.ref_name) == 'Playerbot' && 'master' || 'dragon-dev' }}
           path: modules/mod-playerbots
 
       - name: Cache

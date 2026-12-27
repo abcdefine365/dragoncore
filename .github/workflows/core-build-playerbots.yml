@@ -5,13 +5,48 @@ permissions:
 
 on:
   workflow_dispatch:
+    inputs:
+      paired_sha:
+        description: Optional full commit ID for the other DragonCore repository
+        type: string
+        required: false
   push:
-    branches: [ "Playerbot", "test-staging" ]
+    branches: [ "Playerbot", "dragon-dev" ]
   pull_request:
-    branches: [ "Playerbot", "test-staging" ]
+    branches: [ "Playerbot", "dragon-dev" ]
 
 jobs:
+  pair:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - id: resolve
+        name: Resolve the paired revision once for all compilers
+        env:
+          SOURCE: ${{ github.base_ref || github.ref_name }}
+          REQUESTED: ${{ inputs.paired_sha }}
+        shell: bash
+        run: |
+          case "$SOURCE" in
+            Playerbot) branch=master ;;
+            dragon-dev) branch=dragon-dev ;;
+            *) exit 1 ;;
+          esac
+          sha="$REQUESTED"
+          if [[ -z "$sha" ]]; then
+            # The two repositories can receive their first development pushes seconds apart.
+            for attempt in {1..6}; do
+              sha=$(git ls-remote --heads https://github.com/abcdefine365/mod-playerbots.git "refs/heads/$branch" | cut -f1)
+              [[ -n "$sha" ]] && break
+              sleep 10
+            done
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: pair
     strategy:
       fail-fast: false
       matrix:
@@ -48,12 +83,12 @@ jobs:
         with:
           persist-credentials: false
           repository: abcdefine365/mod-playerbots
-          # Map AC branch → PB branch
-          ref: ${{ (github.base_ref || github.ref_name) == 'Playerbot' && 'master' || 'test-staging' }}
+          ref: ${{ needs.pair.outputs.sha }}
           path: modules/mod-playerbots
 
       - name: Record paired revisions
         run: |
+          test "$(git -C modules/mod-playerbots rev-parse HEAD)" = "${{ needs.pair.outputs.sha }}"
           echo "Core $(git rev-parse HEAD)"
           echo "Module $(git -C modules/mod-playerbots rev-parse HEAD)"
 
