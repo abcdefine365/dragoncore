@@ -1,10 +1,26 @@
 # DragonCore WotLK
 
-DragonCore builds on AzerothCore and Playerbots for **Wrath of the Lich King 3.3.5a**. It adds
-**coordinated bot tactics across six battlegrounds**. In Warsong Gulch, two bots can meet your flag
-carrier at the tunnel exit while others hunt the enemy carrier. If an escort dies, a teammate can take over.
+DragonCore builds on AzerothCore and Playerbots for **Wrath of the Lich King 3.3.5a**.
+Version **0.2.0** brings bots to the outdoor battle for Wintergrasp alongside six battlegrounds.
 
-[Get DragonCore 0.1.0](#build-dragoncore) · [Set up a bot match][dc-queue] · [Explore the AI][dc-tag-bots]
+[Get DragonCore 0.2.0](#build-dragoncore) · [Configure Wintergrasp][dc-wg] · [Set up a bot match][dc-queue]
+
+## New in 0.2.0
+
+**Wintergrasp** recruits up to **40 eligible random bots per faction by default**. Attackers capture
+workshops, build siege engines, escort the column and defend the southern towers. Defenders man
+cannons, raid the towers and fall back toward the relic when the gates break.
+
+With random bot autologin and Wintergrasp enabled, older configs without the new settings use the
+same defaults. The module keeps a reserve of 20 places per side for players joining during the battle.
+Set `Playerbots.WintergraspBotsPerTeam = 0` in `modules/playerbots.conf` to stop recruitment.
+See the [configuration and upgrade guide][dc-wg] for limits and examples.
+
+- **Isle of Conquest** registers riders on the moving gunship before the boarding teleport.
+- **Battlegrounds** gain refreshment tables and soulwells during preparation. Bots delay departure
+  while a connected player views the final scoreboard so both rosters remain visible.
+- **Dungeon Finder** allows immediate requeue after declining a proposal or letting it expire.
+  Existing run cooldowns and deserter penalties still apply.
 
 ## What changes in a match
 
@@ -23,31 +39,35 @@ range and line of sight from the cannon's position at launch.
 
 ## What we tested
 
-We ran 26 accelerated bot matches across all six battlegrounds using normal queues and no scripted objectives.
+The Wintergrasp trials used normal recruitment and unscripted objectives on one accelerated world.
+In three Horde attacks with 40, 80 and 120 players per side, 16 of 19, 14 of 18 and 20 of 22 siege
+engines reached ram range. The 120-player stress test used a private build without the seat reserve.
+The Alliance won all six final trials, including two as attacker. Faction balance remains an open question.
+
+For **0.1.0**, we ran 26 accelerated matches across all six battlegrounds using normal queues and no scripted objectives.
 All 26 started with full teams and recorded one final result each.
 
 - **Strand** — All 15 attackers reached the beach in each of 12 rounds.
 - **Isle** — Both factions dealt gate damage from gunships. Gunners repaired and remanned four cannons.
 - **Warsong** — Teammates immediately replaced 17 of 20 lost escorts.
 
-We tested [core 6b4d753][dc-tested-core] with [module 74cba7e][dc-tested-bots].
-The sample is too small to judge faction balance.
+The 0.1.0 tests paired [core 6b4d753][dc-tested-core] with [module 74cba7e][dc-tested-bots].
 
 ## Build DragonCore
 
-Use both `v0.1.0` tags to reproduce **DragonCore 0.1.0**. To follow ongoing updates, choose the two
+Use both `v0.2.0` tags to reproduce **DragonCore 0.2.0**. To follow ongoing updates, choose the two
 branches from the same row. Keep stable and development builds in separate directories.
 
 | Version | Server | Bot module |
 | --- | --- | --- |
-| 0.1.0 | [v0.1.0][dc-tag-core] | [v0.1.0][dc-tag-bots] |
+| 0.2.0 | [v0.2.0][dc-tag-core] | [v0.2.0][dc-tag-bots] |
 | Stable | [Playerbot][dc-release-core] | [master][dc-release-bots] |
 | Development | [dragon-dev][dc-core] | [dragon-dev][dc-bots] |
 
 ```sh
-git clone -b v0.1.0 https://github.com/abcdefine365/dragoncore.git
+git clone -b v0.2.0 https://github.com/abcdefine365/dragoncore.git
 cd dragoncore
-git clone -b v0.1.0 https://github.com/abcdefine365/mod-playerbots.git modules/mod-playerbots
+git clone -b v0.2.0 https://github.com/abcdefine365/mod-playerbots.git modules/mod-playerbots
 ```
 
 Install the [platform prerequisites][dc-install] and configure CMake with both repositories in place.
@@ -59,8 +79,9 @@ DragonCore takes updates from the Playerbots team's [stable core][dc-base-core] 
 Our former `test-staging` branches are frozen. Use the DragonCore commands above for this fork.
 The build badges and installation instructions in the original README refer to upstream.
 
-[dc-tag-core]: https://github.com/abcdefine365/dragoncore/tree/v0.1.0
-[dc-tag-bots]: https://github.com/abcdefine365/mod-playerbots/tree/v0.1.0
+[dc-tag-core]: https://github.com/abcdefine365/dragoncore/tree/v0.2.0
+[dc-tag-bots]: https://github.com/abcdefine365/mod-playerbots/tree/v0.2.0
+[dc-wg]: https://github.com/abcdefine365/mod-playerbots/blob/v0.2.0/README.md#wintergrasp
 [dc-core]: https://github.com/abcdefine365/dragoncore/tree/dragon-dev
 [dc-bots]: https://github.com/abcdefine365/mod-playerbots/tree/dragon-dev
 [dc-release-core]: https://github.com/abcdefine365/dragoncore/tree/Playerbot
@@ -69,8 +90,8 @@ The build badges and installation instructions in the original README refer to u
 [dc-base-bots]: https://github.com/mod-playerbots/mod-playerbots/tree/master
 [dc-install]: https://github.com/mod-playerbots/mod-playerbots/wiki/Installation-Guide
 [ci]: https://github.com/abcdefine365/dragoncore/actions/workflows/core-build-playerbots.yml
-[dc-queue]: https://github.com/abcdefine365/mod-playerbots/blob/v0.1.0/README.md#try-strand-of-the-ancients
-[dc-guns]: https://github.com/abcdefine365/dragoncore/blob/v0.1.0/src/server/game/Spells/IsleGunship.h
+[dc-queue]: https://github.com/abcdefine365/mod-playerbots/blob/v0.2.0/README.md#try-strand-of-the-ancients
+[dc-guns]: https://github.com/abcdefine365/dragoncore/blob/v0.2.0/src/server/game/Spells/IsleGunship.h
 [dc-tested-core]: https://github.com/abcdefine365/dragoncore/commit/6b4d753e2344b82aec5c00bf1988f628ac1a138b
 [dc-tested-bots]: https://github.com/abcdefine365/mod-playerbots/commit/74cba7e45e6939c8fa3e2c2042002f932a03e2b5
 
