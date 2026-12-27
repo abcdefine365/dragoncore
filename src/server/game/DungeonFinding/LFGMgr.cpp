@@ -38,7 +38,6 @@
 #include "ScriptMgr.h"
 #include "SharedDefines.h"
 #include "SocialMgr.h"
-#include "SpellAuras.h"
 #include "WorldSession.h"
 
 namespace lfg
@@ -736,20 +735,16 @@ namespace lfg
             else
                 players.insert(player->GetGUID());
 
-            // Declines block all queues. The aura also comes from MakeNewGroup and only blocks random queues.
-            if (joinData.result == LFG_JOIN_OK && !isContinue)
+            // Only a new random queue is subject to the cooldown from a previous run.
+            if (joinData.result == LFG_JOIN_OK && !isContinue && rDungeonId)
             {
-                time_t const now = GameTime::GetGameTime().count();
-                if (IsDungeonQueueBlockedByCooldown(rDungeonId,
-                        player->HasAura(LFG_SPELL_DUNGEON_COOLDOWN), PlayersStore[guid].HasDeclineCooldown(now)))
+                if (player->HasAura(LFG_SPELL_DUNGEON_COOLDOWN))
                     joinData.result = LFG_JOIN_RANDOM_COOLDOWN;
                 else if (grp)
                 {
                     for (GroupReference* itr = grp->GetFirstMember(); itr != nullptr && joinData.result == LFG_JOIN_OK; itr = itr->next())
                         if (Player* plrg = itr->GetSource())
-                            if (IsDungeonQueueBlockedByCooldown(rDungeonId,
-                                    plrg->HasAura(LFG_SPELL_DUNGEON_COOLDOWN),
-                                    PlayersStore[plrg->GetGUID()].HasDeclineCooldown(now)))
+                            if (plrg->HasAura(LFG_SPELL_DUNGEON_COOLDOWN))
                                 joinData.result = LFG_JOIN_PARTY_RANDOM_COOLDOWN;
                 }
             }
@@ -2082,30 +2077,8 @@ namespace lfg
         proposal.state = LFG_PROPOSAL_FAILED;
 
         LOG_DEBUG("lfg", "LFGMgr::RemoveProposal: Proposal {}, state FAILED, UpdateType {}", itProposal->first, type);
-        // Mark all people that didn't answered as no accept
-        if (type == LFG_UPDATETYPE_PROPOSAL_FAILED)
-            for (LfgProposalPlayerContainer::iterator it = proposal.players.begin(); it != proposal.players.end(); ++it)
-                if (it->second.accept == LFG_ANSWER_PENDING)
-                    it->second.accept = LFG_ANSWER_DENY;
 
-        // Penalize declines and timeouts, including players who disconnected during the proposal.
-        for (LfgProposalPlayerContainer::iterator it = proposal.players.begin(); it != proposal.players.end(); ++it)
-            if (it->second.accept == LFG_ANSWER_DENY)
-            {
-                PlayersStore[it->first].SetDeclineCooldown(GameTime::GetGameTime().count() + LFG_TIME_DECLINE_COOLDOWN);
-                if (Player* plr = ObjectAccessor::FindPlayer(it->first))
-                {
-                    // Do not shorten an existing random-run cooldown.
-                    if (Aura* aura = plr->GetAura(LFG_SPELL_DUNGEON_COOLDOWN))
-                        if (aura->GetDuration() >= LFG_TIME_DECLINE_COOLDOWN * IN_MILLISECONDS)
-                            continue;
-
-                    if (Aura* aura = plr->AddAura(LFG_SPELL_DUNGEON_COOLDOWN, plr))
-                        aura->SetDuration(LFG_TIME_DECLINE_COOLDOWN * IN_MILLISECONDS);
-                }
-            }
-
-        // Mark players/groups to be removed
+        // Declines and timeouts leave the queue without starting a dungeon cooldown.
         LfgGuidSet toRemove;
         for (LfgProposalPlayerContainer::iterator it = proposal.players.begin(); it != proposal.players.end(); ++it)
         {
@@ -2113,7 +2086,6 @@ namespace lfg
                 continue;
 
             ObjectGuid guid = it->second.group ? it->second.group : it->first;
-            // Player didn't accept or still pending when no secs left
             if (it->second.accept == LFG_ANSWER_DENY || type == LFG_UPDATETYPE_PROPOSAL_FAILED)
             {
                 it->second.accept = LFG_ANSWER_DENY;
