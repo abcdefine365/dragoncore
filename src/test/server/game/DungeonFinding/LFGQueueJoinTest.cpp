@@ -21,6 +21,7 @@
 #include "RBAC.h"
 #include "SpellAuras.h"
 #include "SpellInfoTestHelper.h"
+#include "SpellMgr.h"
 // Import the fixture last to keep testing::Field out of game headers.
 #include "IntegrationTestFixture.h"
 
@@ -68,8 +69,14 @@ protected:
         dungeon.type = LFG_TYPE_RANDOM;
         _manager->LfgDungeonStore.emplace(dungeon.id, dungeon);
         _manager->CachedDungeonMapStore[0].insert(SPECIFIC_DUNGEON);
-        _cooldownSpell = SpellInfoBuilder().WithId(LFG_SPELL_DUNGEON_COOLDOWN)
-            .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY).BuildUnique();
+        // Unit::AddAura looks up the spell by ID for connected players.
+        if (!sSpellMgr->GetSpellInfo(LFG_SPELL_DUNGEON_COOLDOWN))
+        {
+            sSpellMgr->SetSpellInfoForTest(LFG_SPELL_DUNGEON_COOLDOWN,
+                SpellInfoBuilder().WithId(LFG_SPELL_DUNGEON_COOLDOWN)
+                    .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY).Build());
+            _registeredCooldown = true;
+        }
     }
 
     void TearDown() override
@@ -82,6 +89,8 @@ protected:
         _group.reset();
         delete _manager;
         IntegrationTestFixture::TearDown();
+        if (_registeredCooldown)
+            sSpellMgr->SetSpellInfoForTest(LFG_SPELL_DUNGEON_COOLDOWN, nullptr);
     }
 
     TestPlayer* NewPlayer()
@@ -99,11 +108,10 @@ protected:
 
     void AddRunCooldown(Player* player)
     {
-        Aura* aura = Aura::TryCreate(_cooldownSpell.get(), 1, player, player);
+        Aura* aura = player->AddAura(LFG_SPELL_DUNGEON_COOLDOWN, player);
         ASSERT_NE(aura, nullptr);
         aura->SetMaxDuration(15 * MINUTE * IN_MILLISECONDS);
         aura->SetDuration(aura->GetMaxDuration());
-        aura->ApplyForTargets();
         ASSERT_TRUE(player->HasAura(LFG_SPELL_DUNGEON_COOLDOWN));
     }
 
@@ -113,6 +121,16 @@ protected:
         _manager->SetState(guid, LFG_STATE_PROPOSAL);
         LfgProposal proposal(SPECIFIC_DUNGEON);
         proposal.players[guid].accept = answer == LFG_ANSWER_DENY ? LFG_ANSWER_PENDING : answer;
+        if (Group* group = player->GetGroup())
+        {
+            ObjectGuid const leader = group->GetLeaderGUID();
+            _manager->SetState(group->GetGUID(), LFG_STATE_PROPOSAL);
+            _manager->SetState(leader, LFG_STATE_PROPOSAL);
+            proposal.players[guid].group = group->GetGUID();
+            proposal.players[leader].group = group->GetGUID();
+            proposal.players[leader].accept = LFG_ANSWER_AGREE;
+        }
+
         auto [itr, inserted] = _manager->ProposalsStore.emplace(1, proposal);
         ASSERT_TRUE(inserted);
         if (answer == LFG_ANSWER_DENY)
@@ -132,16 +150,17 @@ protected:
         EXPECT_EQ(Join(player, SPECIFIC_DUNGEON), LFG_STATE_QUEUED);
     }
 
-    void DeclineWhileConnected(Player* player)
+    void FailConnectedProposal(Player* player, LfgUpdateType reason)
     {
         // Sending the proposal packet reads the selection from the global manager.
         ObjectGuid const guid = player->GetGUID();
-        LfgDungeonSet const previous = sLFGMgr->GetSelectedDungeons(guid);
+        auto previous = sLFGMgr->PlayersStore.extract(guid);
         sLFGMgr->SetSelectedDungeons(guid, { RANDOM_DUNGEON });
         ObjectAccessor::AddObject(player);
-        FailProposal(player, LFG_ANSWER_DENY);
+        FailProposal(player, reason == LFG_UPDATETYPE_PROPOSAL_FAILED ? LFG_ANSWER_PENDING : LFG_ANSWER_DENY, reason);
         ObjectAccessor::RemoveObject(player);
-        sLFGMgr->SetSelectedDungeons(guid, previous);
+        sLFGMgr->PlayersStore.erase(guid);
+        sLFGMgr->PlayersStore.insert(std::move(previous));
     }
 
     LfgState Join(Player* player, uint32 dungeon)
@@ -169,13 +188,13 @@ protected:
     LFGMgr* _manager = nullptr;
     std::vector<Player*> _players;
     std::unique_ptr<QueueTestGroup> _group;
-    std::unique_ptr<SpellInfo> _cooldownSpell;
+    bool _registeredCooldown = false;
 };
 
 TEST_F(LFGQueueJoinTest, DeclineAllowsImmediateRandomAndSpecificQueues)
 {
     Player* player = NewPlayer();
-    DeclineWhileConnected(player);
+    FailConnectedProposal(player, LFG_UPDATETYPE_PROPOSAL_DECLINED);
     ExpectImmediateRequeue(player);
 }
 
@@ -189,7 +208,7 @@ TEST_F(LFGQueueJoinTest, DeclineWhileDisconnectedDoesNotBlockRequeue)
 TEST_F(LFGQueueJoinTest, TimeoutAllowsImmediateRandomAndSpecificQueues)
 {
     Player* player = NewPlayer();
-    FailProposal(player, LFG_ANSWER_PENDING, LFG_UPDATETYPE_PROPOSAL_FAILED);
+    FailConnectedProposal(player, LFG_UPDATETYPE_PROPOSAL_FAILED);
     ExpectImmediateRequeue(player);
 }
 
@@ -217,7 +236,7 @@ TEST_F(LFGQueueJoinTest, DeclinePreservesAnExistingRunCooldown)
 {
     Player* player = NewPlayer();
     AddRunCooldown(player);
-    FailProposal(player, LFG_ANSWER_DENY);
+    FailConnectedProposal(player, LFG_UPDATETYPE_PROPOSAL_DECLINED);
     Aura* cooldown = player->GetAura(LFG_SPELL_DUNGEON_COOLDOWN);
     ASSERT_NE(cooldown, nullptr);
     EXPECT_EQ(cooldown->GetDuration(), 15 * MINUTE * IN_MILLISECONDS);
@@ -229,8 +248,10 @@ TEST_F(LFGQueueJoinTest, MemberDeclineAllowsGroupToQueueRandomDungeon)
 {
     Player* leader = NewPlayer();
     Player* member = NewPlayer();
-    FailProposal(member, LFG_ANSWER_DENY);
     MakeGroup(leader, member);
+    FailProposal(member, LFG_ANSWER_DENY);
+    EXPECT_EQ(State(leader), LFG_STATE_NONE);
+    EXPECT_EQ(State(member), LFG_STATE_NONE);
     EXPECT_EQ(Join(leader, RANDOM_DUNGEON), LFG_STATE_ROLECHECK);
 }
 
