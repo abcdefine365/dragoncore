@@ -20,6 +20,7 @@
 #include "GameGraveyard.h"
 #include "GameObject.h"
 #include "GameTime.h"
+#include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "ScriptedCreature.h"
@@ -71,16 +72,45 @@ void BattlegroundIC::DoAction(uint32 action, ObjectGuid guid)
         return;
 
     Player* player = ObjectAccessor::GetPlayer(*gunshipAlliance, guid);
-    if (!player)
+    if (!player || player->GetBattleground() != this || player->IsBeingTeleported() ||
+        player->GetTransport() || player->GetVehicle())
         return;
 
-    MotionTransport* transport = player->GetTeamId() == TEAM_ALLIANCE ? gunshipAlliance : gunshipHorde;
-    float x = BG_IC_HangarTrigger[player->GetTeamId()].GetPositionX();
-    float y = BG_IC_HangarTrigger[player->GetTeamId()].GetPositionY();
-    float z = BG_IC_HangarTrigger[player->GetTeamId()].GetPositionZ();
-    transport->CalculatePassengerPosition(x, y, z);
+    TeamId const team = player->GetBgTeamId();
+    if (team != TEAM_ALLIANCE && team != TEAM_HORDE)
+        return;
 
-    player->TeleportTo(GetMapId(), x, y, z, player->GetOrientation(), TELE_TO_NOT_LEAVE_TRANSPORT);
+    MotionTransport* transport = team == TEAM_ALLIANCE ? gunshipAlliance : gunshipHorde;
+    if (!transport->IsInWorld() || transport->GetMap() != player->GetMap())
+        return;
+
+    // The spell targets float above the decks. Land just above the collision surface at the same local X/Y.
+    Position deck = BG_IC_HangarTrigger[team];
+    deck.m_positionZ = team == TEAM_ALLIANCE ? 20.75f : 34.55f;
+    deck.SetOrientation(player->GetOrientation() - transport->GetOrientation());
+    float x, y, z, o;
+    deck.GetPosition(x, y, z, o);
+    transport->CalculatePassengerPosition(x, y, z, &o);
+
+    // TELE_TO_NOT_LEAVE_TRANSPORT only preserves an existing attachment. The first teleport packet
+    // must already carry the ship and deck offset so the client follows a moving ship on arrival.
+    ObjectGuid const shipGuid = transport->GetGUID();
+    player->SetTransport(transport);
+    player->AddUnitMovementFlag(MOVEMENTFLAG_ONTRANSPORT);
+    MovementInfo::TransportInfo& boarding = player->m_movementInfo.transport;
+    boarding.Reset();
+    boarding.guid = shipGuid;
+    boarding.pos.Relocate(deck);
+    boarding.time = transport->GetPathProgress();
+    transport->AddPassenger(player, false);
+
+    if (player->TeleportTo(GetMapId(), x, y, z, o, TELE_TO_NOT_LEAVE_TRANSPORT))
+        return;
+
+    // A teleport veto must not let the next ship update pull a player away from the hangar.
+    if (Player* rider = ObjectAccessor::FindPlayer(guid))
+        if (Transport* ship = rider->GetTransport(); ship && ship->GetGUID() == shipGuid)
+            ship->RemovePassenger(rider, true);
 }
 
 void BattlegroundIC::HandlePlayerResurrect(Player* player)
