@@ -1,26 +1,77 @@
-# DragonCore WotLK · Playerbots
+# DragonCore WotLK
 
-This independent fork pairs [DragonCore](https://github.com/abcdefine365/dragoncore) with
-[mod-playerbots](https://github.com/abcdefine365/mod-playerbots) for Wrath of the Lich King 3.3.5a.
-It builds on [AzerothCore](https://github.com/mod-playerbots/azerothcore-wotlk) and the
-[Playerbots project](https://github.com/mod-playerbots/mod-playerbots). The original project documentation follows.
+DragonCore builds on AzerothCore and Playerbots for **Wrath of the Lich King 3.3.5a**. It adds
+**coordinated bot tactics across six battlegrounds**. In Warsong Gulch, two bots can meet your flag
+carrier at the tunnel exit while others hunt the enemy carrier. If an escort dies, a teammate can take over.
 
-| Use | Core branch | Module branch |
+[Get both repositories](#build-the-development-pair) · [Set up a bot match][dc-queue] · [Explore the AI][dc-bots]
+
+## What changes in a match
+
+| Battleground | What the bots do |
+| --- | --- |
+| **Alterac Valley** | Guard towers, capture mines and regroup with tanks and healers before pulling a general. |
+| **Isle of Conquest** | Pick a gate together, escort siege vehicles and push toward the commander after a breach. |
+| **Strand of the Ancients** | Ride ashore and escort demolishers. On defense, send reserves to the final gate. |
+| **Warsong Gulch** | Split the team between escorting the carrier, recovering the flag and defending home base. |
+| **Arathi Basin** | Reinforce simultaneous assaults while a guard stays at the banner until relief arrives. |
+| **Eye of the Storm** | Weigh flag points against tower income and escort the carrier while reclaiming a tower. |
+
+The [bot module][dc-bots] handles tactics. The core fixes [gunship cannon impacts][dc-guns] on Isle of Conquest.
+A gunship can move out of range while a shell is still in flight. For both factions, the server now checks
+range and line of sight from the cannon's position at launch.
+
+## What we tested
+
+We ran 26 accelerated bot matches across all six battlegrounds using normal queues and no scripted objectives.
+All 26 started with full teams and recorded one final result each.
+
+- **Strand** — All 15 attackers reached the beach in each of 12 rounds.
+- **Isle** — Both factions dealt gate damage from gunships. Gunners repaired and remanned four cannons.
+- **Warsong** — Teammates immediately replaced 17 of 20 lost escorts.
+
+We tested [core 6b4d753][dc-tested-core] with [module 74cba7e][dc-tested-bots].
+The sample is too small to judge faction balance.
+
+## Build the development pair
+
+Choose matching branches from one row. Keep the development and stable builds in separate directories.
+
+| Version | Server | Bot module |
 | --- | --- | --- |
-| Development | `dragon-dev` | `dragon-dev` |
-| Stable comparison | `Playerbot` | `master` |
-
-Development starts from the Playerbots team's stable core (`Playerbot`) and module (`master`).
-Only those two upstream branches supply updates. The archived `test-staging` branches are frozen.
-Follow this table for DragonCore. Branch and contribution instructions below the divider refer to upstream.
+| Development | [dragon-dev][dc-core] | [dragon-dev][dc-bots] |
+| Stable comparison | [Playerbot][dc-release-core] | [master][dc-release-bots] |
 
 ```sh
 git clone -b dragon-dev https://github.com/abcdefine365/dragoncore.git
-git clone -b dragon-dev https://github.com/abcdefine365/mod-playerbots.git dragoncore/modules/mod-playerbots
+cd dragoncore
+git clone -b dragon-dev https://github.com/abcdefine365/mod-playerbots.git modules/mod-playerbots
 ```
 
-The Ubuntu workflow builds the selected pair and logs both commit IDs. Keep the module in
-`modules/mod-playerbots`. Use a separate build directory for each pair.
+Install the [platform prerequisites][dc-install] and configure CMake with both repositories in place.
+The [paired build][ci] records the exact revisions it compiles.
+
+## Upstream projects
+
+DragonCore takes updates from the Playerbots team's [stable core][dc-base-core] and [stable module][dc-base-bots].
+Our former `test-staging` branches are frozen. Use the DragonCore commands above for this fork.
+The build badges and installation instructions in the original README refer to upstream.
+
+[dc-core]: https://github.com/abcdefine365/dragoncore/tree/dragon-dev
+[dc-bots]: https://github.com/abcdefine365/mod-playerbots/tree/dragon-dev
+[dc-release-core]: https://github.com/abcdefine365/dragoncore/tree/Playerbot
+[dc-release-bots]: https://github.com/abcdefine365/mod-playerbots/tree/master
+[dc-base-core]: https://github.com/mod-playerbots/azerothcore-wotlk/tree/Playerbot
+[dc-base-bots]: https://github.com/mod-playerbots/mod-playerbots/tree/master
+[dc-install]: https://github.com/mod-playerbots/mod-playerbots/wiki/Installation-Guide
+[ci]: https://github.com/abcdefine365/dragoncore/actions/workflows/core-build-playerbots.yml?query=branch%3Adragon-dev
+[dc-queue]: https://github.com/abcdefine365/mod-playerbots/blob/dragon-dev/README.md#try-strand-of-the-ancients
+[dc-guns]: https://github.com/abcdefine365/dragoncore/blob/dragon-dev/src/server/game/Spells/IsleGunship.h
+[dc-tested-core]: https://github.com/abcdefine365/dragoncore/commit/6b4d753e2344b82aec5c00bf1988f628ac1a138b
+[dc-tested-bots]: https://github.com/abcdefine365/mod-playerbots/commit/74cba7e45e6939c8fa3e2c2042002f932a03e2b5
+
+<details>
+<summary>Original AzerothCore README, credits and upstream links</summary>
 
 ---
 
@@ -119,3 +170,5 @@ It's important to note that AzerothCore is not an official Blizzard Entertainmen
 [JetBrains](https://www.jetbrains.com/?from=AzerothCore) is providing free [open-source licenses](https://www.jetbrains.com/community/opensource/) to the AzerothCore developers.
 
 [![JetBrains logo.](https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg)](https://jb.gg/OpenSourceSupport)
+
+</details>
