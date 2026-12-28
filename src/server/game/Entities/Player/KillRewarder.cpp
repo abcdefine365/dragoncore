@@ -19,6 +19,7 @@
 #include "Creature.h"
 #include "Formulas.h"
 #include "Group.h"
+#include "InstanceScript.h"
 #include "Pet.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -307,10 +308,16 @@ void KillRewarder::Reward()
     }
 
     // 5. Credit instance encounter.
-    if (Creature* victim = _victim->ToCreature())
-        if (victim->IsDungeonBoss())
-            if (Map* map = _victim->FindMap())
-                map->UpdateEncounterState(ENCOUNTER_CREDIT_KILL_CREATURE, _victim->GetEntry(), _victim);
+    if (Creature* victim = _victim->ToCreature(); victim && !victim->GetOwnerGUID().IsPlayer())
+        if (Map* map = victim->FindMap())
+        {
+            uint32 credit = victim->IsDungeonBoss() ? victim->GetEntry() : 0;
+            if (InstanceScript* script = victim->GetInstanceScript())
+                credit = script->GetCreatureEncounterCredit(*victim, credit);
+
+            if (credit)
+                map->UpdateEncounterState(ENCOUNTER_CREDIT_KILL_CREATURE, credit, victim);
+        }
 }
 
 Unit* KillRewarder::GetVictim()

@@ -269,6 +269,9 @@ public:
 
     bool _SkipCheckRequiredBosses(Player const* player = nullptr) const;
 
+    // Resolve a defeated creature to its encounter row. Zero means no kill credit.
+    virtual uint32 GetCreatureEncounterCredit(Creature const& /*victim*/, uint32 credit) const { return credit; }
+
     void SetCompletedEncountersMask(uint32 newMask, bool save);
 
     // Returns completed encounters mask for packets

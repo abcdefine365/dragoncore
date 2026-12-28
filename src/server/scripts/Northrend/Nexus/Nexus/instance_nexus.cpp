@@ -16,12 +16,12 @@
  */
 
 #include "CreatureScript.h"
+#include "Group.h"
 #include "InstanceMapScript.h"
+#include "Player.h"
 #include "ScriptedCreature.h"
 #include "TaskScheduler.h"
 #include "nexus.h"
-#include "Player.h"
-#include "Group.h"
 
 DoorData const doorData[] =
 {
@@ -87,6 +87,16 @@ public:
                     _frayerGUIDs.push_back(creature->GetGUID());
                     break;
             }
+        }
+
+        uint32 GetCreatureEncounterCredit(Creature const& victim, uint32 credit) const override
+        {
+            // The heroic commander has a single encounter row for both factions.
+            if (victim.GetEntry() == NPC_COMMANDER_KOLURG && victim.GetOriginalEntry() == NPC_COMMANDER_STOUTBEARD &&
+                instance->IsHeroic() && GetTeamIdInInstance() == TEAM_ALLIANCE)
+                return NPC_COMMANDER_STOUTBEARD;
+
+            return credit;
         }
 
         void KillAllFrayers()
