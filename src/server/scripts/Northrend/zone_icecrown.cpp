@@ -2546,8 +2546,14 @@ class spell_cauldron_fluid_timer_aura : public AuraScript
     }
 };
 
+enum DungeonReturnGates
+{
+    GO_VIOLET_HOLD_RETURN_GATE = 193019
+};
+
 // A wiped party has no living player outside to operate the portcullis.
 // The normal entrance trigger still checks access and handles resurrection.
+// Keep the existing script name for the Frozen Halls bindings; Violet Hold shares this return check.
 struct go_frozen_halls_portcullis : public GameObjectAI
 {
     explicit go_frozen_halls_portcullis(GameObject* object) : GameObjectAI(object) { }
@@ -2564,15 +2570,19 @@ struct go_frozen_halls_portcullis : public GameObjectAI
             return;
 
         uint32 dungeon;
+        float range = 9.0f;
         switch (me->GetEntry())
         {
+            case GO_VIOLET_HOLD_RETURN_GATE:
+                dungeon = MAP_VIOLET_HOLD;
+                range = 12.0f;  // Ghosts stop outside this wider door's collision.
+                break;
             case 201759: dungeon = 632; break;
             case 201760: dungeon = 668; break;
             case 201761: dungeon = 658; break;
             default: return;
         }
 
-        constexpr float range = 9.0f;
         std::list<Player*> players;
         Acore::AnyPlayerInObjectRangeCheck check(me, range, false, true);
         Acore::PlayerListSearcher<Acore::AnyPlayerInObjectRangeCheck> searcher(me, players, check);
