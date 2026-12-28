@@ -1412,6 +1412,7 @@ struct npc_hor_spiritual_reflection : public ScriptedAI
     void Reset() override
     {
         events.Reset();
+        me->SetImmuneToPC(true);
     }
 
     void JustEngagedWith(Unit* /*who*/) override

@@ -509,6 +509,7 @@ public:
                     if (Creature* reflection = instance->GetCreature(_spiritualReflectionGUID[i]))
                         if (reflection->IsVisible())
                         {
+                            reflection->SetImmuneToPC(false);
                             reflection->SetInCombatWithZone();
                             reflection->SetCanFly(false);
                             reflection->SetDisableGravity(false);
