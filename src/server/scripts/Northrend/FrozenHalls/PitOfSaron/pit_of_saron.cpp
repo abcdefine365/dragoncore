@@ -1212,8 +1212,10 @@ public:
                 rimefang->GetMotionMaster()->Clear();
                 rimefang->GetMotionMaster()->MoveIdle();
                 rimefang->SetVisible(false);
-                // Hiding the drake does not release combat references from the fight.
+                // A late hit from Icy Blast can restore a combat reference after the drake disappears.
+                rimefang->SetIsCombatDisallowed(true);
                 rimefang->CombatStop(true);
+                rimefang->RemoveAllDynObjects();
             }
             if (Creature* general = _instance->instance->GetCreature(_instance->GetGuidData(DATA_MARTIN_OR_GORKUN_GUID)))
                 general->AI()->DoAction(ACTION_START_OUTRO);
