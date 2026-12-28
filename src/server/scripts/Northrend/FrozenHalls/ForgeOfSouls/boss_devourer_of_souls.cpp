@@ -258,6 +258,15 @@ struct boss_devourer_of_souls : public BossAI
 
     void JustSummoned(Creature* summon) override
     {
+        // A pending Unleashed Souls cast can land after the death cleanup emptied the summon list.
+        if (summon->GetEntry() == NPC_UNLEASHED_SOUL && !me->IsAlive())
+        {
+            summon->SetReactState(REACT_PASSIVE);
+            summon->SetIsCombatDisallowed(true);
+            summon->DespawnOrUnsummon(1ms);
+            return;
+        }
+
         if (summon->GetEntry() != NPC_CRUCIBLE_OF_SOULS)
             BossAI::JustSummoned(summon);
 
