@@ -135,6 +135,21 @@ public:
             }
         }
 
+        uint32 GetCreatureEncounterCredit(Creature const& victim, uint32 credit) const override
+        {
+            // The two prisoner rows represent release order, even when the named bosses are reversed.
+            if (_waveCount == 6 && victim.GetGUID() == GetObjectGuid(GetPersistentData(PERSISTENT_DATA_FIRST_BOSS)))
+                return NPC_EREKEM;
+
+            if (_waveCount == 12 && victim.GetGUID() == GetObjectGuid(GetPersistentData(PERSISTENT_DATA_SECOND_BOSS)))
+                return NPC_MORAGG;
+
+            if (credit == NPC_EREKEM || credit == NPC_MORAGG)
+                return 0;
+
+            return credit;
+        }
+
         bool SetBossState(uint32 id, EncounterState state) override
         {
             if (!InstanceScript::SetBossState(id, state))
