@@ -38,6 +38,7 @@ enum Spells
 
     // Grauf
     SPELL_FREEZING_CLOUD                = 47579,
+    SPELL_FREEZING_CLOUD_HEROIC         = 60020,
     SPELL_FREEZING_CLOUD_RIGHT_PERIODIC = 47592,
     SPELL_FREEZING_CLOUD_LEFT_PERIODIC  = 47590,
     SPELL_FREEZING_CLOUD_RIGHT_AREA     = 47594,
@@ -82,6 +83,7 @@ enum CombatPhase
 enum MiscData
 {
     NPC_GRAUF                           = 26893,
+    NPC_BREATH_TRIGGER                  = 28351,
     NPC_TRIGGER_RESET                   = 23472,
     NPC_WORLD_TRIGGER                   = 22515,
     NPC_COMBAT_TRIGGER                  = 38667,
@@ -183,6 +185,7 @@ public:
                 _instance->SetData(DATA_SKADI_THE_RUTHLESS, NOT_STARTED);
                 _instance->SetData(DATA_SKADI_ACHIEVEMENT, false);
             }
+            ClearInactiveClouds();
 
             if (!_instance || !_instance->GetCreature(DATA_GRAUF))
                 if (Creature* grauf = me->SummonCreature(NPC_GRAUF, GraufLoc))
@@ -341,6 +344,7 @@ public:
         void JustDied(Unit* /*killer*/) override
         {
             _summons.DespawnAll();
+            ClearInactiveClouds();
             Talk(SAY_DEATH);
 
             if (_instance)
@@ -360,6 +364,17 @@ public:
         {
             _summons.DespawnAll();
             ScriptedAI::EnterEvadeMode();
+        }
+
+        void ClearInactiveClouds()
+        {
+            // Static triggers are not in the summon list and have no threat-list evade.
+            // Preserve any remaining cloud damage until its aura expires.
+            std::list<Creature*> clouds;
+            me->GetCreatureListWithEntryInGrid(clouds, NPC_BREATH_TRIGGER, 200.0f);
+            for (Creature* cloud : clouds)
+                if (!cloud->HasAura(SPELL_FREEZING_CLOUD) && !cloud->HasAura(SPELL_FREEZING_CLOUD_HEROIC))
+                    cloud->CombatStop(true);
         }
 
     private:
@@ -599,9 +614,22 @@ class spell_freezing_cloud_damage : public AuraScript
         return true;
     }
 
+    void HandleRemove(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
+    {
+        Unit* owner = GetUnitOwner();
+        if (!owner || owner->GetEntry() != NPC_BREATH_TRIGGER)
+            return;
+
+        InstanceScript* instance = owner->GetInstanceScript();
+        if (instance && instance->GetData(DATA_SKADI_THE_RUTHLESS) != IN_PROGRESS)
+            owner->CombatStop(true);
+    }
+
     void Register() override
     {
         DoCheckAreaTarget += AuraCheckAreaTargetFn(spell_freezing_cloud_damage::CanBeAppliedOn);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_freezing_cloud_damage::HandleRemove, EFFECT_1,
+            SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
     }
 };
 
