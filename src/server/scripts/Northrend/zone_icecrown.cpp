@@ -16,8 +16,13 @@
  */
 
 #include "AreaDefines.h"
+#include "CellImpl.h"
 #include "CombatAI.h"
 #include "CreatureScript.h"
+#include "GameObject.h"
+#include "GameObjectAI.h"
+#include "GameObjectScript.h"
+#include "GridNotifiersImpl.h"
 #include "MoveSplineInit.h"
 #include "PassiveAI.h"
 #include "Player.h"
@@ -2541,8 +2546,53 @@ class spell_cauldron_fluid_timer_aura : public AuraScript
     }
 };
 
+// A wiped party has no living player outside to operate the portcullis.
+// The normal entrance trigger still checks access and handles resurrection.
+struct go_frozen_halls_portcullis : public GameObjectAI
+{
+    explicit go_frozen_halls_portcullis(GameObject* object) : GameObjectAI(object) { }
+
+    void UpdateAI(uint32 diff) override
+    {
+        if (_check > diff)
+        {
+            _check -= diff;
+            return;
+        }
+        _check = 1000;
+        if (me->GetMapId() != 571 || me->GetGoState() != GO_STATE_READY || !me->isSpawned())
+            return;
+
+        uint32 dungeon;
+        switch (me->GetEntry())
+        {
+            case 201759: dungeon = 632; break;
+            case 201760: dungeon = 668; break;
+            case 201761: dungeon = 658; break;
+            default: return;
+        }
+
+        constexpr float range = 9.0f;
+        std::list<Player*> players;
+        Acore::AnyPlayerInObjectRangeCheck check(me, range, false, true);
+        Acore::PlayerListSearcher<Acore::AnyPlayerInObjectRangeCheck> searcher(me, players, check);
+        Cell::VisitObjects(me, searcher, range);
+        for (Player* player : players)
+            if (!player->IsAlive() && player->HasPlayerFlag(PLAYER_FLAGS_GHOST) && player->HasCorpse() &&
+                player->GetCorpseLocation().GetMapId() == dungeon && !player->IsBeingTeleported())
+            {
+                me->UseDoorOrButton(0, false, player);
+                return;
+            }
+    }
+
+private:
+    uint32 _check = 1000;
+};
+
 void AddSC_icecrown()
 {
+    RegisterGameObjectAI(go_frozen_halls_portcullis);
     new npc_black_knight_graveyard();
     new npc_battle_at_valhalas();
     new npc_llod_generic();
