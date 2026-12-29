@@ -24,6 +24,7 @@
 #include "ChatTextBuilder.h"
 #include "Creature.h"
 #include "CreatureTextMgr.h"
+#include "DatabaseEnv.h"
 #include "Formulas.h"
 #include "GameEventMgr.h"
 #include "GameGraveyard.h"
@@ -870,25 +871,17 @@ void Battleground::EndBattleground(PvPTeamId winnerTeamId)
         PlaySoundToAll(SOUND_HORDE_WINS); // horde wins sound
     }
 
-    CharacterDatabasePreparedStatement* stmt = nullptr;
-    uint64 battlegroundId = 1;
+    CharacterDatabaseTransaction stats;
     if (isBattleground() && sWorld->getBoolConfig(CONFIG_BATTLEGROUND_STORE_STATISTICS_ENABLE))
     {
-        stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_PVPSTATS_MAXID);
-        PreparedQueryResult result = CharacterDatabase.Query(stmt);
-
-        if (result)
-        {
-            Field* fields = result->Fetch();
-            battlegroundId = fields[0].Get<uint64>() + 1;
-        }
-
-        stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_PVPSTATS_BATTLEGROUND);
-        stmt->SetData(0, battlegroundId);
-        stmt->SetData(1, GetWinner());
-        stmt->SetData(2, GetUniqueBracketId());
-        stmt->SetData(3, GetBgTypeID(true));
-        CharacterDatabase.Execute(stmt);
+        // Keep the generated match ID and all LAST_INSERT_ID() reads on the same connection.
+        stats = CharacterDatabase.BeginTransaction();
+        CharacterDatabasePreparedStatement* stmt =
+            CharacterDatabase.GetPreparedStatement(CHAR_INS_PVPSTATS_BATTLEGROUND);
+        stmt->SetData(0, GetWinner());
+        stmt->SetData(1, GetUniqueBracketId());
+        stmt->SetData(2, GetBgTypeID(true));
+        stats->Append(stmt);
     }
 
     //we must set it this way, because end time is sent in packet!
@@ -980,27 +973,27 @@ void Battleground::EndBattleground(PvPTeamId winnerTeamId)
 
         player->SendDirectMessage(&pvpLogData);
 
-        if (isBattleground() && sWorld->getBoolConfig(CONFIG_BATTLEGROUND_STORE_STATISTICS_ENABLE))
+        if (stats)
         {
-            stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_PVPSTATS_PLAYER);
+            CharacterDatabasePreparedStatement* stmt =
+                CharacterDatabase.GetPreparedStatement(CHAR_INS_PVPSTATS_PLAYER);
             auto const& score = PlayerScores.find(player->GetGUID().GetCounter());
 
-            stmt->SetData(0, battlegroundId);
-            stmt->SetData(1, player->GetGUID().GetCounter());
-            stmt->SetData(2, bgTeamId == GetTeamId(winnerTeamId));
-            stmt->SetData(3, score->second->GetKillingBlows());
-            stmt->SetData(4, score->second->GetDeaths());
-            stmt->SetData(5, score->second->GetHonorableKills());
-            stmt->SetData(6, score->second->GetBonusHonor());
-            stmt->SetData(7, score->second->GetDamageDone());
-            stmt->SetData(8, score->second->GetHealingDone());
-            stmt->SetData(9, score->second->GetAttr1());
-            stmt->SetData(10, score->second->GetAttr2());
-            stmt->SetData(11, score->second->GetAttr3());
-            stmt->SetData(12, score->second->GetAttr4());
-            stmt->SetData(13, score->second->GetAttr5());
+            stmt->SetData(0, player->GetGUID().GetCounter());
+            stmt->SetData(1, bgTeamId == GetTeamId(winnerTeamId));
+            stmt->SetData(2, score->second->GetKillingBlows());
+            stmt->SetData(3, score->second->GetDeaths());
+            stmt->SetData(4, score->second->GetHonorableKills());
+            stmt->SetData(5, score->second->GetBonusHonor());
+            stmt->SetData(6, score->second->GetDamageDone());
+            stmt->SetData(7, score->second->GetHealingDone());
+            stmt->SetData(8, score->second->GetAttr1());
+            stmt->SetData(9, score->second->GetAttr2());
+            stmt->SetData(10, score->second->GetAttr3());
+            stmt->SetData(11, score->second->GetAttr4());
+            stmt->SetData(12, score->second->GetAttr5());
 
-            CharacterDatabase.Execute(stmt);
+            stats->Append(stmt);
         }
 
         WorldPacket data;
@@ -1009,6 +1002,9 @@ void Battleground::EndBattleground(PvPTeamId winnerTeamId)
 
         player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_BATTLEGROUND, player->GetMapId());
     }
+
+    if (stats)
+        CharacterDatabase.CommitTransaction(stats);
 
     if (IsEventActive(EVENT_SPIRIT_OF_COMPETITION) && isBattleground())
         SpiritOfCompetitionEvent(winnerTeamId);
